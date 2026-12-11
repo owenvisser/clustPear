@@ -11,7 +11,7 @@ Description: Provides methods for estimating marginal Pearson correlation
     statistical inference procedures.
 License: GPL-3
 Encoding: UTF-8
-RoxygenNote: 7.3.2
 Suggests:
     testthat
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

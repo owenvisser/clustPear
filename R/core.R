@@ -5,9 +5,28 @@
 
 #' Marginal Pearson correlation for clustered data
 #'
+#' Estimates marginal Pearson correlation using unweighted,
+#' cluster-weighted, and observed pair-weighted approaches.
+#'
 #' @param x A numeric vector of observations.
 #' @param y A numeric vector of paired observations.
 #' @param id A vector of cluster identifiers.
+#' @param weights A character vector of weighting methods:
+#'   "NW", "CW", or "OPW".
+#' @param method The OPW averaging method: "ER" or "EQ".
+#' @param K_X Requested number of groups for x under EQ.
+#' @param K_Y Requested number of groups for y under EQ.
+#' @param max_ER Maximum number of paired dichotomizations before
+#'   automatically switching from ER to EQ.
+#'
+#' @return A list containing the computational options, calculated
+#'   weights, and marginal Pearson correlation estimates.
+#'
+#' @examples
+#' x <- c(1, 1, 2, 1, 2)
+#' y <- c(1, 1, 2, 2, 1)
+#' id <- c("A", "A", "A", "B", "B")
+#' clustPear(x, y, id)
 #'
 #' @export
 clustPear <- function(
@@ -59,17 +78,29 @@ clustPear <- function(
     stop("No valid weights specified.")
   }
 
-  # Calculate correlation
-  correlation <- computeCorrelation(data, w)
+  # Calculate Pearson correlations
+  correlation <- numeric(0)
 
-  # Perform statistical inference
-  inference <- computeInference(data, w, correlation)
+  if ("NW" %in% weights) {
+    correlation["NW"] <- stats::cor(data$x, data$y)
+  }
+
+  if ("CW" %in% weights) {
+    correlation["CW"] <- stats::cov.wt(
+      cbind(data$x, data$y),
+      wt = w$CW,
+      cor = TRUE
+    )$cor[1, 2]
+  }
+
+  if ("OPW" %in% weights) {
+    correlation["OPW"] <- pearsonOPW(data, w$OPW)
+  }
 
   # Return results
-  return(list(
-    method = method,
-    weights = weights,
-    correlation = correlation,
-    inference = inference
-  ))
+  list(
+    options = options,
+    weights = w,
+    correlation = correlation
+  )
 }
