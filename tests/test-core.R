@@ -6,6 +6,7 @@ library(testthat)
 source("R/validation.R")
 source("R/weights.R")
 source("R/pearsonOPW.R")
+source("R/variance.R")
 source("R/core.R")
 
 # Baseline data
@@ -13,7 +14,11 @@ x <- c(1, 1, 2, 1, 2)
 y <- c(1, 1, 2, 2, 1)
 id <- c("A", "A", "A", "B", "B")
 
-# Test all weighting methods
+
+# =============================================================================
+# Correlation Estimation
+# =============================================================================
+
 test_that("clustPear returns correct correlation estimates", {
   result <- clustPear(x, y, id)
 
@@ -22,15 +27,15 @@ test_that("clustPear returns correct correlation estimates", {
   expect_equal(result$correlation["OPW"], c(OPW = 0))
 })
 
-# Test individual weight selections
 test_that("clustPear calculates only requested methods", {
   result <- clustPear(x, y, id, weights = "CW")
 
   expect_equal(names(result$weights), "CW")
   expect_equal(names(result$correlation), "CW")
+  expect_equal(names(result$variance), "CW")
+  expect_equal(names(result$se), "CW")
 })
 
-# Test returned weights
 test_that("clustPear returns correct weights", {
   result <- clustPear(x, y, id)
 
@@ -40,47 +45,160 @@ test_that("clustPear returns correct weights", {
     matrix(c(1/4, 1/4, 1/2, 1/2, 1/2), ncol = 1))
 })
 
-# Test ER and EQ equivalence at maximum grid size
-test_that("EQ reproduces ER when all cuts are selected", {
+
+# =============================================================================
+# Variance Estimation
+# =============================================================================
+
+test_that("clustPear returns correct delta-method variances", {
+  result <- clustPear(x, y, id)
+
+  expect_equal(result$variance["NW"], c(NW = 289/324))
+  expect_equal(result$variance["CW"], c(CW = (1188/1225)^2))
+  expect_equal(result$variance["OPW"], c(OPW = 1))
+})
+
+test_that("Standard errors are the square root of variances", {
+  result <- clustPear(x, y, id)
+
+  expect_equal(result$se, sqrt(result$variance))
+})
+
+test_that("Variance estimates are finite and nonnegative", {
+  result <- clustPear(x, y, id)
+
+  expect_true(all(is.finite(result$variance)))
+  expect_true(all(result$variance >= 0))
+  expect_true(all(is.finite(result$se)))
+})
+
+
+# =============================================================================
+# ER and EQ Equivalence
+# =============================================================================
+
+test_that("EQ reproduces ER for binary data", {
   er <- clustPear(x, y, id, method = "ER")
   eq <- clustPear(x, y, id, method = "EQ", K_X = 2, K_Y = 2)
 
-  expect_equal(er$correlation, eq$correlation)
   expect_equal(er$weights, eq$weights)
+  expect_equal(er$correlation, eq$correlation)
+  expect_equal(er$variance, eq$variance)
+  expect_equal(er$se, eq$se)
 })
 
-# Test automatic ER fallback
+test_that("EQ reproduces ER with multiple distinct cuts", {
+  x2 <- c(1, 2, 3, 4, 2, 3, 5)
+  y2 <- c(2, 4, 1, 3, 2, 4, 1)
+  id2 <- c("A", "A", "A", "A", "B", "B", "B")
+
+  er <- clustPear(x2, y2, id2, weights = "OPW", method = "ER")
+
+  eq <- clustPear(x2, y2, id2, weights = "OPW",
+    method = "EQ", K_X = 5, K_Y = 4)
+
+  expect_equal(eq$options$K_X, 4)
+  expect_equal(eq$options$K_Y, 3)
+  expect_equal(dim(eq$weights$OPW), c(7L, 12L))
+
+  expect_equal(er$weights, eq$weights)
+  expect_equal(er$correlation, eq$correlation)
+  expect_equal(er$variance, eq$variance)
+  expect_equal(er$se, eq$se)
+})
+
+
+# =============================================================================
+# Automatic ER Fallback
+# =============================================================================
+
 test_that("ER switches to EQ when max_ER is exceeded", {
   x2 <- c(1, 2, 3, 4, 5)
   y2 <- c(5, 3, 4, 1, 2)
 
   expect_warning(
-    result <- clustPear(x2, y2, id, max_ER = 2),
+    result <- clustPear(x2, y2, id,
+      max_ER = 2, K_X = 3, K_Y = 3),
     "ER exceeds max_ER. Switching to EQ."
   )
 
   expect_equal(result$options$method, "EQ")
+  expect_equal(dim(result$weights$OPW), c(5L, 4L))
+
+  eq <- clustPear(x2, y2, id,
+    method = "EQ", K_X = 3, K_Y = 3)
+
+  expect_equal(result$correlation, eq$correlation)
+  expect_equal(result$variance, eq$variance)
+  expect_equal(result$se, eq$se)
 })
 
+# =============================================================================
+# Survey Weights
+# =============================================================================
 
-test_that("EQ reproduces ER with multiple distinct cuts", {
-  x <- c(1, 2, 3, 4, 2, 3, 5)
-  y <- c(2, 4, 1, 3, 2, 4, 1)
-  id <- c("A", "A", "A", "A", "B", "B", "B")
+sw <- c(1, 1, 1, 2, 2)
 
-  er <- clustPear(x, y, id, weights = "OPW", method = "ER")
+test_that("Survey weights are incorporated correctly", {
+  result <- clustPear(x, y, id, survey_weights = sw)
 
-  eq <- clustPear(x, y, id, weights = "OPW", method = "EQ",
-    K_X = 5, K_Y = 4)
+  expect_equal(result$weights$NW, sw)
 
-  # Check number of selected cuts
-  expect_equal(eq$options$K_X, 4)
-  expect_equal(eq$options$K_Y, 3)
+  expect_equal(result$weights$CW,
+    c(1/3, 1/3, 1/3, 1, 1))
 
-  # Check weight matrix dimensions
-  expect_equal(dim(eq$weights$OPW), c(7L, 12L))
+  expect_equal(result$weights$OPW,
+    matrix(c(1/4, 1/4, 1/2, 1, 1), ncol = 1))
+})
 
-  # Check identical weights and correlations
-  expect_equal(er$weights$OPW, eq$weights$OPW)
-  expect_equal(er$correlation, eq$correlation)
+test_that("Survey-weighted correlations match theoretical values", {
+  result <- clustPear(x, y, id, survey_weights = sw)
+
+  expect_equal(result$correlation["NW"], c(NW = -1/6))
+  expect_equal(result$correlation["CW"], c(CW = -7/20))
+  expect_equal(result$correlation["OPW"], c(OPW = -1/3))
+})
+
+test_that("Survey-weighted variances match theoretical values", {
+  result <- clustPear(x, y, id, survey_weights = sw)
+
+  expect_equal(result$variance["NW"], c(NW = 289/324))
+  expect_equal(result$variance["CW"], c(CW = (171/200)^2))
+  expect_equal(result$variance["OPW"], c(OPW = 64/81))
+
+  expect_equal(result$se, sqrt(result$variance))
+})
+
+test_that("Equal survey weights reproduce original estimates", {
+  original <- clustPear(x, y, id)
+  weighted <- clustPear(x, y, id,
+    survey_weights = rep(1, length(x)))
+
+  expect_equal(original$correlation, weighted$correlation)
+  expect_equal(original$variance, weighted$variance)
+  expect_equal(original$se, weighted$se)
+})
+
+test_that("Estimates are invariant to survey weight scaling", {
+  a <- clustPear(x, y, id, survey_weights = sw)
+  b <- clustPear(x, y, id, survey_weights = sw * 100)
+
+  expect_equal(a$correlation, b$correlation)
+  expect_equal(a$variance, b$variance)
+  expect_equal(a$se, b$se)
+})
+
+test_that("Survey weights are applied to every OPW column", {
+  x2 <- c(1, 2, 3, 4, 2, 3, 5)
+  y2 <- c(2, 4, 1, 3, 2, 4, 1)
+  id2 <- c("A", "A", "A", "A", "B", "B", "B")
+  sw2 <- c(1, 1, 1, 1, 2, 2, 2)
+
+  original <- clustPear(x2, y2, id2, weights = "OPW")
+  weighted <- clustPear(x2, y2, id2, weights = "OPW",
+    survey_weights = sw2)
+
+  expect_equal(dim(weighted$weights$OPW), c(7L, 12L))
+  expect_equal(weighted$weights$OPW,
+    sweep(original$weights$OPW, 1, sw2, "*"))
 })

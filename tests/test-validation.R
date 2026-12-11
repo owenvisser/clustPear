@@ -233,3 +233,53 @@ test_that("Invalid max_ER values are rejected", {
     "max_ER must be a positive integer."
   )
 })
+
+
+# =============================================================================
+# validateWeights
+# =============================================================================
+
+data <- validateInput(x, y, id)
+sw <- c(1, 1, 2, 2, 3, 3)
+
+test_that("Valid survey weights are accepted", {
+  expect_equal(validateWeights(sw, data), sw)
+  expect_null(validateWeights(NULL, data))
+})
+
+test_that("Non-numeric survey weights are rejected", {
+  expect_error(validateWeights(as.character(sw), data),
+    "survey_weights must be a numeric vector.")
+})
+
+test_that("Non-vector survey weights are rejected", {
+  expect_error(validateWeights(as.matrix(sw), data),
+    "survey_weights must be a numeric vector.")
+})
+
+test_that("Incorrect survey weight lengths are rejected", {
+  expect_error(validateWeights(sw[-1], data),
+    "survey_weights must have one weight per observation.")
+
+  expect_error(validateWeights(numeric(0), data),
+    "survey_weights must have one weight per observation.")
+})
+
+test_that("Non-finite survey weights are rejected", {
+  expect_error(validateWeights(replace(sw, 2, NA), data),
+    "survey_weights must contain only finite values.")
+
+  expect_error(validateWeights(replace(sw, 2, NaN), data),
+    "survey_weights must contain only finite values.")
+
+  expect_error(validateWeights(replace(sw, 2, Inf), data),
+    "survey_weights must contain only finite values.")
+})
+
+test_that("Non-positive survey weights are rejected", {
+  expect_error(validateWeights(replace(sw, 2, 0), data),
+    "survey_weights must be strictly positive.")
+
+  expect_error(validateWeights(replace(sw, 2, -1), data),
+    "survey_weights must be strictly positive.")
+})

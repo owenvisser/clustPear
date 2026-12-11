@@ -12,7 +12,8 @@ clustPear(
   method = "ER",
   K_X = 10L,
   K_Y = 10L,
-  max_ER = 10000L
+  max_ER = 10000L,
+  survey_weights = NULL
 )
 }
 \arguments{
@@ -33,10 +34,15 @@ clustPear(
 
 \item{max_ER}{Maximum number of paired dichotomizations before
 automatically switching from ER to EQ.}
+
+\item{survey_weights}{An optional numeric vector of positive sampling
+weights, one per observation. Sampling weights are multiplied by
+the methodological weights before estimation.}
 }
 \value{
 A list containing the computational options, calculated
-  weights, and marginal Pearson correlation estimates.
+  weights, marginal Pearson correlation estimates, delta-method
+  variance estimates, and standard errors.
 }
 \description{
 Estimates marginal Pearson correlation using unweighted,

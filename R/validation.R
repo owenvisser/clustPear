@@ -140,3 +140,41 @@ validateOptions <- function(weights, method, K_X, K_Y, max_ER) {
     max_ER = max_ER
   )
 }
+
+
+#' Validate survey weights
+#'
+#' @param survey_weights A numeric vector of sampling weights or NULL.
+#' @param data A list of validated input data.
+#'
+#' @return The validated survey weights, unchanged.
+#' @keywords internal
+#' @noRd
+validateWeights <- function(survey_weights, data) {
+
+  if (is.null(survey_weights)) {
+    return(NULL)
+  }
+
+  # Check type and dimensions
+  if (!is.numeric(survey_weights) || !is.null(dim(survey_weights))) {
+    stop("survey_weights must be a numeric vector.", call. = FALSE)
+  }
+
+  # Check length
+  if (length(survey_weights) != length(data$x)) {
+    stop("survey_weights must have one weight per observation.", call. = FALSE)
+  }
+
+  # Check for missing and infinite values
+  if (any(!is.finite(survey_weights))) {
+    stop("survey_weights must contain only finite values.", call. = FALSE)
+  }
+
+  # Check positivity
+  if (any(survey_weights <= 0)) {
+    stop("survey_weights must be strictly positive.", call. = FALSE)
+  }
+
+  survey_weights
+}

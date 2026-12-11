@@ -18,9 +18,12 @@
 #' @param K_Y Requested number of groups for y under EQ.
 #' @param max_ER Maximum number of paired dichotomizations before
 #'   automatically switching from ER to EQ.
-#'
+#' @param survey_weights An optional numeric vector of positive sampling
+#'   weights, one per observation. Sampling weights are multiplied by
+#'   the methodological weights before estimation.
 #' @return A list containing the computational options, calculated
-#'   weights, and marginal Pearson correlation estimates.
+#'   weights, marginal Pearson correlation estimates, delta-method
+#'   variance estimates, and standard errors.
 #'
 #' @examples
 #' x <- c(1, 1, 2, 1, 2)
@@ -35,12 +38,13 @@ clustPear <- function(
   method = "ER",
   K_X = 10L,
   K_Y = 10L,
-  max_ER = 10000L
+  max_ER = 10000L,
+  survey_weights = NULL
 ) {
   # Validate function inputs
   options <- validateOptions(weights, method, K_X, K_Y, max_ER)
   data <- validateInput(x, y, id)
-
+  survey_weights <- validateWeights(survey_weights, data)
 
   weights <- options$weights
   # Calculate weights
@@ -78,11 +82,26 @@ clustPear <- function(
     stop("No valid weights specified.")
   }
 
+  # Incorporate survey sampling weights into the methodological weights
+  if (!is.null(survey_weights)) {
+    if ("NW" %in% weights) w$NW <- survey_weights
+    if ("CW" %in% weights) w$CW <- w$CW * survey_weights
+    if ("OPW" %in% weights) w$OPW <- w$OPW * survey_weights
+  }
+
   # Calculate Pearson correlations
   correlation <- numeric(0)
 
   if ("NW" %in% weights) {
-    correlation["NW"] <- stats::cor(data$x, data$y)
+    if (is.null(survey_weights)) {
+      correlation["NW"] <- stats::cor(data$x, data$y)
+    } else {
+      correlation["NW"] <- stats::cov.wt(
+        cbind(data$x, data$y),
+        wt = w$NW,
+        cor = TRUE
+      )$cor[1, 2]
+    }
   }
 
   if ("CW" %in% weights) {
@@ -97,10 +116,30 @@ clustPear <- function(
     correlation["OPW"] <- pearsonOPW(data, w$OPW)
   }
 
+  # Calculate delta-method variances
+  variance <- numeric(0)
+
+  if ("NW" %in% weights) {
+    variance["NW"] <- variancePearson(data, w$NW)
+  }
+
+  if ("CW" %in% weights) {
+    variance["CW"] <- variancePearson(data, w$CW)
+  }
+
+  if ("OPW" %in% weights) {
+    variance["OPW"] <- variancePearson(data, w$OPW)
+  }
+
+  # Calculate standard errors
+  se <- sqrt(variance)
+
   # Return results
   list(
-    options = options,
-    weights = w,
-    correlation = correlation
-  )
+  options = options,
+  weights = w,
+  correlation = correlation,
+  variance = variance,
+  se = se
+)
 }
