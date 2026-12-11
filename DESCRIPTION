@@ -1,0 +1,17 @@
+Package: clustPear
+Type: Package
+Title: Marginal Pearson Correlation for Clustered Data
+Version: 0.0.1
+Authors@R: person("Owen", "Visser", 
+    email = "owviss@gmail.com",
+    role = c("aut", "cre"))
+Description: Provides methods for estimating marginal Pearson correlation
+    for clustered data with potentially informative cluster and subgroup
+    sizes. Implements weighted correlation estimators and associated
+    statistical inference procedures.
+License: GPL-3
+Encoding: UTF-8
+RoxygenNote: 7.3.2
+Suggests:
+    testthat
+Config/testthat/edition: 3
