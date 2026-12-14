@@ -3,8 +3,6 @@
 # =============================================================================
 
 library(testthat)
-source("R/validation.R")
-source("R/weights.R")
 
 # Baseline data
 x <- c(1, 1, 2, 1, 2)

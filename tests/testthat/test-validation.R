@@ -3,7 +3,6 @@
 # =============================================================================
 
 library(testthat)
-source("R/validation.R")
 
 # Valid baseline data
 x <- c(1, 2, 3, 4, 5, 6)
@@ -174,13 +173,20 @@ test_that("Invalid weighting methods are rejected", {
 test_that("Invalid OPW methods are rejected", {
   expect_error(
     validateOptions("OPW", "invalid", 10, 10, 10000),
-    "method must be ER or EQ."
+    "method must be ER or EQ, or both."
   )
 
   expect_error(
-    validateOptions("OPW", c("ER", "EQ"), 10, 10, 10000),
-    "method must be ER or EQ."
+    validateOptions("OPW", c("ER", "invalid"), 10, 10, 10000),
+    "method must be ER or EQ, or both."
   )
+
+  expect_error(validateOptions("OPW", character(0), 10, 10, 10000),
+    "method must be ER or EQ, or both.")
+  expect_error(validateOptions("OPW", c("ER", NA_character_), 10, 10, 10000),
+    "method must be ER or EQ, or both.")
+  expect_error(validateOptions("OPW", matrix("ER"), 10, 10, 10000),
+    "method must be ER or EQ, or both.")
 })
 
 test_that("Invalid K_X values are rejected", {
@@ -282,4 +288,12 @@ test_that("Non-positive survey weights are rejected", {
 
   expect_error(validateWeights(replace(sw, 2, -1), data),
     "survey_weights must be strictly positive.")
+})
+
+
+test_that("Both OPW methods are accepted and duplicates are removed", {
+  result <- validateOptions("OPW", c("ER", "EQ"), 10, 10, 10000)
+  expect_equal(result$method, c("ER", "EQ"))
+  result <- validateOptions("OPW", c("ER", "ER", "EQ"), 10, 10, 10000)
+  expect_equal(result$method, c("ER", "EQ"))
 })

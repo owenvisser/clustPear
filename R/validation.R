@@ -95,8 +95,8 @@ validateInput <- function(x, y, id) {
 #'
 #' @param weights A character vector specifying weighting methods:
 #'   "NW", "CW", or "OPW".
-#' @param method A character string specifying the OPW averaging
-#'   method: "ER" or "EQ".
+#' @param method A character vector specifying the OPW averaging
+#'   method: "ER", "EQ", or both.
 #' @param K_X Requested number of groups for x under EQ.
 #' @param K_Y Requested number of groups for y under EQ.
 #' @param max_ER Maximum number of paired dichotomizations permitted
@@ -113,8 +113,9 @@ validateOptions <- function(weights, method, K_X, K_Y, max_ER) {
   }
 
   # Check OPW estimation method
-  if (!is.character(method) || length(method) != 1L || !method %in% c("ER", "EQ")) {
-    stop("method must be ER or EQ.", call. = FALSE)
+  if (!is.character(method) || length(method) == 0L ||
+      !is.null(dim(method)) || !all(method %in% c("ER", "EQ"))) {
+    stop("method must be ER or EQ, or both.", call. = FALSE)
   }
 
   # Check K_X
@@ -134,7 +135,7 @@ validateOptions <- function(weights, method, K_X, K_Y, max_ER) {
 
   list(
     weights = weights,
-    method = method,
+    method = unique(method),
     K_X = K_X,
     K_Y = K_Y,
     max_ER = max_ER

@@ -5,13 +5,20 @@ Version: 0.0.1
 Authors@R: person("Owen", "Visser", 
     email = "owviss@gmail.com",
     role = c("aut", "cre"))
-Description: Provides methods for estimating marginal Pearson correlation
-    for clustered data with potentially informative cluster and subgroup
-    sizes. Implements weighted correlation estimators and associated
-    statistical inference procedures.
+Description: Estimates marginal Pearson correlation for clustered data
+    with potentially informative cluster and subgroup sizes. Implements
+    non-weighted, cluster-weighted, and observation-pair-weighted
+    correlation estimators. Observation-pair-weighted estimation is
+    performed using empirical rank-grid averaging or empirical
+    quantile-grid averaging. Variance estimation is based on the
+    cluster-sandwich delta method. Optional sampling weights can be
+    incorporated into correlation estimation.
 License: GPL-3
 Encoding: UTF-8
 Suggests:
-    testthat
+    testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0
+Depends: 
+    R (>= 3.5)
+LazyData: true

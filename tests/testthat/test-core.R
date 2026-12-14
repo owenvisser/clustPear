@@ -3,11 +3,6 @@
 # =============================================================================
 
 library(testthat)
-source("R/validation.R")
-source("R/weights.R")
-source("R/pearsonOPW.R")
-source("R/variance.R")
-source("R/core.R")
 
 # Baseline data
 x <- c(1, 1, 2, 1, 2)
@@ -201,4 +196,102 @@ test_that("Survey weights are applied to every OPW column", {
   expect_equal(dim(weighted$weights$OPW), c(7L, 12L))
   expect_equal(weighted$weights$OPW,
     sweep(original$weights$OPW, 1, sw2, "*"))
+})
+
+
+# =============================================================================
+# Combined ER and EQ Results
+# =============================================================================
+
+# Use distinct cut grids so ER and EQ exercise different weight matrices.
+x2 <- c(1, 2, 3, 4, 2, 3, 5)
+y2 <- c(2, 4, 1, 3, 2, 4, 1)
+id2 <- c("A", "A", "A", "A", "B", "B", "B")
+
+test_that("A single OPW fit has a method-specific results column", {
+  er <- clustPear(x, y, id)
+  eq <- clustPear(x, y, id, method = "EQ")
+
+  expect_equal(colnames(er$results), c("NW", "CW", "OPW_ER"))
+  expect_equal(colnames(eq$results), c("NW", "CW", "OPW_EQ"))
+  expect_equal(rownames(er$results), c("Correlation", "Variance", "SE"))
+  expect_equal(er$results["Correlation", "OPW_ER"], unname(er$correlation["OPW"]))
+  expect_equal(er$results["Variance", "OPW_ER"], unname(er$variance["OPW"]))
+  expect_equal(er$results["SE", "OPW_ER"], unname(er$se["OPW"]))
+})
+
+test_that("Both OPW methods reproduce separate fits", {
+  er <- clustPear(x2, y2, id2, method = "ER")
+  eq <- clustPear(x2, y2, id2, method = "EQ", K_X = 3, K_Y = 2)
+  both <- clustPear(x2, y2, id2, method = c("ER", "EQ"), K_X = 3, K_Y = 2)
+
+  expect_equal(colnames(both$results), c("NW", "CW", "OPW_ER", "OPW_EQ"))
+  expect_equal(both$results[, colnames(er$results)], er$results)
+  expect_equal(both$results[, colnames(eq$results)], eq$results)
+  expect_equal(both$weights$OPW_ER, er$weights$OPW)
+  expect_equal(both$weights$OPW_EQ, eq$weights$OPW)
+  expect_equal(both$options$method, c("ER", "EQ"))
+  expect_equal(both$options$K_X, c(ER = 4, EQ = 2))
+  expect_equal(both$options$K_Y, c(ER = 3, EQ = 1))
+  expect_equal(dim(both$weights$OPW_ER), c(7L, 12L))
+  expect_equal(dim(both$weights$OPW_EQ), c(7L, 2L))
+  expect_equal(names(both$weights), colnames(both$results))
+  expect_equal(both$results["Correlation", ], both$correlation)
+  expect_equal(both$results["Variance", ], both$variance)
+  expect_equal(both$results["SE", ], both$se)
+})
+
+test_that("OPW-only fits and repeated requests do not add extra columns", {
+  both <- clustPear(x2, y2, id2, weights = "OPW", method = c("EQ", "ER", "EQ"))
+  expect_equal(colnames(both$results), c("OPW_ER", "OPW_EQ"))
+  expect_equal(names(both$weights), c("OPW_ER", "OPW_EQ"))
+
+  single <- clustPear(x2, y2, id2, weights = "OPW", method = "EQ")
+  expect_equal(dim(single$results), c(3L, 1L))
+  expect_equal(colnames(single$results), "OPW_EQ")
+})
+
+test_that("ER fallback returns only one correctly labelled EQ result", {
+  eq <- clustPear(x2, y2, id2, method = "EQ", K_X = 3, K_Y = 2)
+
+  expect_warning(
+    single <- clustPear(x2, y2, id2, method = "ER", max_ER = 1,
+      K_X = 3, K_Y = 2),
+    "ER exceeds max_ER. Switching to EQ."
+  )
+  expect_warning(
+    both <- clustPear(x2, y2, id2, method = c("ER", "EQ"), max_ER = 1,
+      K_X = 3, K_Y = 2),
+    "ER exceeds max_ER. Switching to EQ."
+  )
+  expect_equal(single$results, eq$results)
+  expect_equal(both$results, eq$results)
+  expect_equal(both$options$method, "EQ")
+  expect_equal(names(both$weights), c("NW", "CW", "OPW"))
+})
+
+test_that("NW and CW do not construct OPW grids or trigger fallback", {
+  expect_no_warning(
+    fit <- clustPear(x2, y2, id2, weights = c("NW", "CW"),
+      method = c("ER", "EQ"), max_ER = 1)
+  )
+  expect_equal(colnames(fit$results), c("NW", "CW"))
+  expect_equal(names(fit$weights), c("NW", "CW"))
+  expect_null(fit$options$D_X)
+  expect_null(fit$options$D_Y)
+})
+
+test_that("Both OPW weight matrices incorporate sampling weights", {
+  sw2 <- c(1, 1, 1, 1, 2, 2, 2)
+  both <- clustPear(x2, y2, id2, method = c("ER", "EQ"), K_X = 3, K_Y = 2,
+    survey_weights = sw2)
+  er <- clustPear(x2, y2, id2, method = "ER", survey_weights = sw2)
+  eq <- clustPear(x2, y2, id2, method = "EQ", K_X = 3, K_Y = 2,
+    survey_weights = sw2)
+  original <- clustPear(x2, y2, id2, method = c("ER", "EQ"), K_X = 3, K_Y = 2)
+
+  expect_equal(both$results[, colnames(er$results)], er$results)
+  expect_equal(both$results[, colnames(eq$results)], eq$results)
+  expect_equal(both$weights$OPW_ER, sweep(original$weights$OPW_ER, 1, sw2, "*"))
+  expect_equal(both$weights$OPW_EQ, sweep(original$weights$OPW_EQ, 1, sw2, "*"))
 })

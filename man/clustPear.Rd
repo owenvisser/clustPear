@@ -26,32 +26,70 @@ clustPear(
 \item{weights}{A character vector of weighting methods:
 "NW", "CW", or "OPW".}
 
-\item{method}{The OPW averaging method: "ER" or "EQ".}
+\item{method}{A character vector specifying the OPW averaging method:
+"ER" (empirical rank-grid averaging), "EQ" (empirical quantile-grid
+averaging), or both. Used only when OPW is requested.}
 
 \item{K_X}{Requested number of groups for x under EQ.}
 
 \item{K_Y}{Requested number of groups for y under EQ.}
 
 \item{max_ER}{Maximum number of paired dichotomizations before
-automatically switching from ER to EQ.}
+automatically switching from ER to EQ. If both methods are requested,
+EQ is computed only once.}
 
 \item{survey_weights}{An optional numeric vector of positive sampling
 weights, one per observation. Sampling weights are multiplied by
 the methodological weights before estimation.}
 }
 \value{
-A list containing the computational options, calculated
-  weights, marginal Pearson correlation estimates, delta-method
-  variance estimates, and standard errors.
+A list with the following components:
+\describe{
+  \item{results}{A numeric matrix with rows Correlation, Variance and SE,
+    and columns NW, CW, OPW_ER and/or OPW_EQ, as calculated.}
+  \item{options}{Computational options. When OPW is requested, method
+    records the actual averaging method(s), and K_X and K_Y record the
+    actual numbers of cuts, not groups. If both methods are calculated,
+    K_X and K_Y are named vectors indexed by ER and EQ.}
+  \item{weights}{A named list of calculated weights. NW is a scalar (or
+    a vector with sampling weights), CW is a vector, and OPW is a matrix
+    with one column per paired dichotomization.}
+  \item{correlation, variance, se}{Named numeric vectors of estimates.}
+}
+For compatibility, when only one OPW method is calculated, the weights
+list and the three numeric vectors use the name OPW. When both methods
+are calculated, they use OPW_ER and OPW_EQ. The results matrix always
+uses method-specific OPW names, including after an ER-to-EQ fallback.
 }
 \description{
 Estimates marginal Pearson correlation using unweighted,
-cluster-weighted, and observed pair-weighted approaches.
+cluster-weighted, and observation-pair-weighted approaches.
+}
+\details{
+NW assigns equal weight to observations. CW weights each observation
+by the inverse of its cluster size. OPW additionally balances occupied
+paired categories within clusters and averages the correlations across
+paired dichotomizations. ER uses every distinct cut; EQ uses a subset
+selected from the ordered distinct values. The requested EQ group counts
+are capped at the number of distinct values in each variable.
+
+Variances use a cluster-sandwich delta method, assuming independent
+clusters and treating the observed cutpoints as fixed. Sampling weights
+do not account for complex survey strata or primary sampling units.
 }
 \examples{
-x <- c(1, 1, 2, 1, 2)
-y <- c(1, 1, 2, 2, 1)
-id <- c("A", "A", "A", "B", "B")
-clustPear(x, y, id)
+data(simulated_data)
+fit <- clustPear(
+  simulated_data$X, simulated_data$Y, simulated_data$cluster_id,
+  method = "EQ"
+)
+fit$results
+
+# Compare both OPW averaging methods on a small dataset.
+x <- c(1, 2, 3, 4, 2, 3, 5)
+y <- c(2, 4, 1, 3, 2, 4, 1)
+id <- c("A", "A", "A", "A", "B", "B", "B")
+fit <- clustPear(x, y, id, method = c("ER", "EQ"), K_X = 3, K_Y = 3)
+fit$results
 
 }
