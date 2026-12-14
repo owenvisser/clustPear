@@ -2,35 +2,132 @@
 
 `clustPear` estimates marginal Pearson correlation for paired observations in clustered data with potentially informative cluster and subgroup sizes. It provides three weighting schemes and cluster-sandwich delta-method variance estimates that account for dependence among observations within clusters.
 
-## Weighting methods
+## Notation and weighting methods
 
-Let $(X_{ij},Y_{ij})$ denote observation $j$ in cluster $i$, and let $n_i$ be the observed cluster size. The available weighting schemes are:
+Let $i=1,\ldots,M$ index clusters and $j=1,\ldots,n_i$ index observations within cluster $i$, where $M$ is the number of observed clusters and $n_i$ is the observed size of cluster $i$. Let $(X_{ij},Y_{ij})$ denote the paired outcomes and $w_{ij}$ the weight assigned to that pair.
 
 | Method | Observation weight | Interpretation |
 |:---|:---|:---|
-| NW | $w_{ij}=1$ | Each observation receives equal weight. |
-| CW | $w_{ij}=1/n_i$ | Each cluster receives equal total weight. |
-| OPW | $w_{ij}=1/(N_{iP}n_{iP_{ij}})$ | Each cluster receives equal total weight, distributed equally among its occupied paired categories. |
+| NW (non-weighted) | $w_{ij}=1$ | Every observation receives equal weight. |
+| CW (cluster-weighted) | $w_{ij}=1/n_i$ | Every cluster receives equal total weight. |
+| OPW (observation-pair-weighted) | $w_{ij}=1/(N_{iP}n_{iP_{ij}})$ | Every cluster receives equal total weight, divided equally among its occupied paired subgroups. |
 
-For OPW, a cutpoint is selected for each of $X$ and $Y$, inducing four possible paired categories. Here, $P_{ij}$ denotes the category of observation $j$ in cluster $i$, $n_{iP_{ij}}$ is the size of that category, and $N_{iP}$ is the number of occupied categories in the cluster for that cutpoint pair.
+Under NW, larger clusters contribute more to estimation. When cluster size is associated with the outcomes (informative cluster size), this can produce a different marginal association from one in which clusters are equally represented. CW addresses this by assigning each cluster a total weight of one. However, under CW, larger subgroups within a cluster still contribute more than smaller subgroups.
 
-For a given set of weights, the weighted Pearson correlation is
+### Observation-pair weighting (OPW)
+
+For a pair of cutpoints $(a,b)$, dichotomize $X$ at $a$ and $Y$ at $b$. This assigns each observation pair to one of four possible subgroups:
 
 $$
-\widehat{\rho}_w =
+P_{ij}=\bigl(\mathbf{1}\{X_{ij}>a\},\mathbf{1}\{Y_{ij}>b\}\bigr),
+$$
+
+where $\mathbf{1}\{\cdot\}$ is the indicator function, equal to one when its condition is true and zero otherwise. The subgroup labels are $(0,0)$, $(0,1)$, $(1,0)$ and $(1,1)$.
+
+For this cutpoint pair, define
+
+- $P_{ij}$: the paired subgroup containing observation $j$ in cluster $i$;
+- $n_{ip}$: the number of observations in subgroup $p$ of cluster $i$;
+- $N_{iP}$: the number of occupied (nonempty) paired subgroups in cluster $i$.
+
+The OPW weight is
+
+$$
+w_{ij}^{\mathrm{OPW}}(a,b)=\frac{1}{N_{iP}\,n_{iP_{ij}}}.
+$$
+
+Before any optional sampling weights are applied, the factor $1/n_{iP_{ij}}$ prevents larger subgroups from dominating within a cluster, while $1/N_{iP}$ ensures that clusters with more occupied subgroups do not dominate across clusters. In particular, for every occupied subgroup $p$,
+
+$$
+\sum_{j:P_{ij}=p} w_{ij}^{\mathrm{OPW}}=\frac{1}{N_{iP}},
+\qquad
+\sum_{j=1}^{n_i}w_{ij}^{\mathrm{OPW}}=1.
+$$
+
+This is equivalent to selecting a cluster uniformly, selecting one of its occupied subgroups uniformly, and then selecting an observation uniformly from that subgroup. Empty subgroups receive no weight.
+
+For example, consider a cluster with 10 observations distributed across three occupied subgroups:
+
+| Subgroup size | Total CW weight | OPW weight per observation | Total OPW weight |
+|---:|---:|---:|---:|
+| 6 | $0.6$ | $1/18$ | $1/3$ |
+| 3 | $0.3$ | $1/9$ | $1/3$ |
+| 1 | $0.1$ | $1/3$ | $1/3$ |
+
+OPW therefore balances both cluster and occupied subgroup representation. This is useful when subgroup sizes themselves are associated with outcomes, even when cluster sizes are equal. It defines a differently weighted marginal association, not a general guarantee of recovering the ordinary complete-data Pearson correlation.
+
+### Weighted Pearson correlation
+
+For any given weights, define $W=\sum_{i=1}^M\sum_{j=1}^{n_i}w_{ij}$ and the weighted means
+
+$$
+\bar X_w=\frac{1}{W}\sum_{i,j}w_{ij}X_{ij},
+\qquad
+\bar Y_w=\frac{1}{W}\sum_{i,j}w_{ij}Y_{ij},
+$$
+
+where $\sum_{i,j}$ sums over all observed pairs. The weighted Pearson correlation is
+
+$$
+\widehat{\rho}_w=
 \frac{\sum_{i,j}w_{ij}(X_{ij}-\bar X_w)(Y_{ij}-\bar Y_w)}
 {\sqrt{\sum_{i,j}w_{ij}(X_{ij}-\bar X_w)^2
-\sum_{i,j}w_{ij}(Y_{ij}-\bar Y_w)^2}},
+\sum_{i,j}w_{ij}(Y_{ij}-\bar Y_w)^2}}.
 $$
 
-where $\bar X_w$ and $\bar Y_w$ are the weighted means. OPW averages the correlations obtained across the selected cutpoint pairs, rather than averaging the weights before calculating correlation.
+NW and CW require only one correlation calculation each. For OPW, the weights depend on the chosen cutpoints. To avoid relying on a single arbitrary dichotomization, `clustPear` calculates the weighted correlation using the original outcome values for each selected cutpoint pair and then averages those correlations.
 
-Two grid-averaging methods are available for OPW:
+## OPW grid averaging: ER and EQ
 
-- **ER (empirical rank-grid averaging):** uses all $(D_X-1)(D_Y-1)$ paired dichotomizations, where $D_X$ and $D_Y$ are the numbers of distinct observed values.
-- **EQ (empirical quantile-grid averaging):** uses a reduced grid selected from the ordered distinct values. With requested group counts `K_X` and `K_Y`, the number of paired dichotomizations is $(\min(K_X,D_X)-1)(\min(K_Y,D_Y)-1)$.
+Let $x_{(1)}<\cdots<x_{(D_X)}$ and $y_{(1)}<\cdots<y_{(D_Y)}$ be the ordered distinct observed values of $X$ and $Y$, respectively. Here, $D_X$ and $D_Y$ are the numbers of distinct values. Candidate cutpoints are the midpoints between adjacent distinct values:
 
-ER and EQ apply only to OPW. NW and CW do not require grid averaging.
+$$
+a_r=\frac{x_{(r)}+x_{(r+1)}}{2},\quad r=1,\ldots,D_X-1,
+$$
+
+$$
+b_s=\frac{y_{(s)}+y_{(s+1)}}{2},\quad s=1,\ldots,D_Y-1.
+$$
+
+Let $\widehat\rho_{\mathrm{OPW}}(a_r,b_s)$ denote the weighted Pearson correlation using the OPW weights induced by these two cutpoints.
+
+### Empirical rank-grid averaging (ER)
+
+ER uses every combination of candidate cutpoints:
+
+$$
+\widehat\rho_{\mathrm{ER}}=
+\frac{1}{(D_X-1)(D_Y-1)}
+\sum_{r=1}^{D_X-1}\sum_{s=1}^{D_Y-1}
+\widehat\rho_{\mathrm{OPW}}(a_r,b_s).
+$$
+
+ER is exhaustive but can become computationally expensive when both outcomes have many distinct values.
+
+### Empirical quantile-grid averaging (EQ)
+
+EQ approximates ER by selecting a smaller grid of cutpoints. Let $K_X$ and $K_Y$ be the requested numbers of groups for $X$ and $Y$, and define the effective group counts $k_X=\min(K_X,D_X)$ and $k_Y=\min(K_Y,D_Y)$. The selected cut indices are
+
+$$
+r_h=\left\lceil\frac{h(D_X-1)}{k_X}\right\rceil,
+\quad h=1,\ldots,k_X-1,
+$$
+
+$$
+s_\ell=\left\lceil\frac{\ell(D_Y-1)}{k_Y}\right\rceil,
+\quad \ell=1,\ldots,k_Y-1,
+$$
+
+where $\lceil\cdot\rceil$ rounds up to the next integer. These indices are based on the ordered distinct values, not quantiles weighted by the frequencies of tied observations. EQ then computes
+
+$$
+\widehat\rho_{\mathrm{EQ}}=
+\frac{1}{(k_X-1)(k_Y-1)}
+\sum_{h=1}^{k_X-1}\sum_{\ell=1}^{k_Y-1}
+\widehat\rho_{\mathrm{OPW}}(a_{r_h},b_{s_\ell}).
+$$
+
+EQ requires only $(k_X-1)(k_Y-1)$ paired dichotomizations. When $K_X\ge D_X$ and $K_Y\ge D_Y$, EQ uses all candidate cutpoints and recovers ER. ER and EQ average correlations, not weights, and apply only to OPW.
 
 ## Example
 
